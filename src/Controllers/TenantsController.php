@@ -117,7 +117,7 @@ class TenantsController extends BaseModuleController
             ];
         }
 
-        $form = $this->form(false)->fill([
+        $form = $this->form(false, (string) $tenant['plan'])->fill([
             'name'          => $tenant['name'],
             'plan'          => $tenant['plan'],
             'status'        => $tenant['status'],
@@ -141,7 +141,7 @@ class TenantsController extends BaseModuleController
         $this->centralOnly();
 
         $tenant = $this->tenantOr404($slug);
-        $form   = $this->form(false);
+        $form   = $this->form(false, (string) $tenant['plan']);
 
         if (! $form->validate()) {
             return redirect()->route('core.tenants.show', [$slug])->withInput()->with('errors', $form->getErrors());
@@ -233,11 +233,21 @@ class TenantsController extends BaseModuleController
         return service('tenancy')->find($slug) ?? throw PageNotFoundException::forPageNotFound('No workspace "' . esc($slug) . '".');
     }
 
-    private function form(bool $isNew): TenantForm
+    /**
+     * @param string|null $current the tenant's plan, offered even when retired
+     */
+    private function form(bool $isNew, ?string $current = null): TenantForm
     {
-        $config = PlatformConfig::get();
+        $config  = PlatformConfig::get();
+        $options = [];
 
-        return new TenantForm(array_map(static fn (array $p): string => $p['title'], $config->plans), $isNew, $config->baseDomain);
+        foreach ($config->plans as $key => $plan) {
+            if (empty($plan['retired']) || $key === $current) {
+                $options[$key] = $plan['title'] . (! empty($plan['retired']) ? ' (retired)' : '');
+            }
+        }
+
+        return new TenantForm($options, $isNew, $config->baseDomain);
     }
 
     private function formPage(TenantForm $form, ?array $tenant, ?string $error = null): string

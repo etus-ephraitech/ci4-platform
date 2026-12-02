@@ -227,6 +227,38 @@ class StaffService
     }
 
     /**
+     * People with a role in the current workspace whose accounts are not
+     * deleted (suspended ones count: they keep their seat).
+     */
+    public function memberCount(): int
+    {
+        $db = db_connect($this->config->DBGroup);
+
+        return (int) ($db->table($this->config->table('user_roles') . ' ur')
+            ->select('COUNT(DISTINCT ur.user_id) AS n')
+            ->join($this->config->table('users') . ' u', 'u.id = ur.user_id')
+            ->where('ur.tenant_id', $this->tenant())
+            ->where('u.deleted_at', null)
+            ->get()
+            ->getRowArray()['n'] ?? 0);
+    }
+
+    /**
+     * The workspace plan's staff limit (Config\Platform::$plans[...]['limits']['staff']),
+     * or null for none.
+     */
+    public function staffLimit(): ?int
+    {
+        if (! $this->inWorkspace()) {
+            return null;
+        }
+
+        helper('platform');
+
+        return plan_limit('staff');
+    }
+
+    /**
      * Whether a person shows up here: everyone (single, central), or
      * members of the workspace.
      */
@@ -386,10 +418,18 @@ class StaffService
                     throw new RuntimeException('That person already has a platform role. Open their account to change it.');
                 }
 
+                if ($this->inWorkspace()) {
+                    $this->assertRoomForStaff();
+                }
+
                 service('authAuthorizer')->syncRoles($existing, $roles, $this->tenant());
 
                 return ['user' => $existing, 'password' => null, 'link_requested' => false, 'existing' => true];
             }
+        }
+
+        if ($this->inWorkspace()) {
+            $this->assertRoomForStaff();
         }
 
         $identifiers = [Auth::IDENTIFIER_EMAIL => $email];
@@ -774,6 +814,18 @@ class StaffService
         }
 
         return $requested;
+    }
+
+    /**
+     * @throws RuntimeException when the workspace's plan has no room left
+     */
+    private function assertRoomForStaff(): void
+    {
+        $limit = $this->staffLimit();
+
+        if ($limit !== null && $this->memberCount() >= $limit) {
+            throw new RuntimeException('This workspace\'s plan allows ' . $limit . ' staff ' . ($limit === 1 ? 'account' : 'accounts') . ', and all are in use. Remove someone who has left, or move to a bigger plan.');
+        }
     }
 
     private function assertAccountManageable(User $user): void

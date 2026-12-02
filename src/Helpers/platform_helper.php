@@ -72,6 +72,32 @@ if (! function_exists('tenant')) {
     }
 }
 
+if (! function_exists('plan_limit')) {
+    /**
+     * A cap of a tenant's plan (Config\Platform::$plans[...]['limits']):
+     * the current tenant's, or the one given by slug. null means no limit,
+     * and always in a single install or with no tenant selected.
+     */
+    function plan_limit(string $limit, ?string $tenant = null): ?int
+    {
+        $tenancy = service('tenancy');
+
+        if (! $tenancy->isMulti()) {
+            return null;
+        }
+
+        $row = $tenant === null ? $tenancy->current() : $tenancy->find($tenant);
+
+        if (! is_array($row)) {
+            return null;
+        }
+
+        $value = PlatformConfig::get()->plans[(string) $row['plan']]['limits'][$limit] ?? null;
+
+        return $value === null || $value === '' ? null : max(0, (int) $value);
+    }
+}
+
 if (! function_exists('tenant_key')) {
     /**
      * The value of tenant_id columns for the current request: the tenant's

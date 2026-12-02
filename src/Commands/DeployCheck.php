@@ -418,6 +418,11 @@ class DeployCheck extends BaseCommand
             $notes[] = "default plan '{$config->defaultPlan}' is not in \$plans";
         }
 
+        if (! empty($config->plans[$config->defaultPlan]['retired'])) {
+            $state   = $state === 'fail' ? 'fail' : 'warn';
+            $notes[] = "default plan '{$config->defaultPlan}' is retired: new workspaces would start on it";
+        }
+
         foreach ($config->plans as $key => $plan) {
             $unknown = array_diff($plan['modules'] ?? [], [...$modules, '*']);
 
