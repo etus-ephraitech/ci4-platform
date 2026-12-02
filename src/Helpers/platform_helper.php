@@ -209,11 +209,59 @@ if (! function_exists('brand_asset')) {
             'markOnDark' => 'brand/mark-on-dark.svg',
         ];
 
+        if ($kind === 'favicon' && empty($brand['favicon'])) {
+            $kind = 'mark';
+        }
+
         if (! empty($brand[$kind])) {
-            return base_url(ltrim((string) $brand[$kind], '/'));
+            $path = ltrim((string) $brand[$kind], '/');
+
+            return base_url($path) . (is_file(FCPATH . $path) ? '?v=' . substr(md5((string) filemtime(FCPATH . $path)), 0, 8) : '');
         }
 
         return platform_asset($defaults[$kind] ?? $defaults['mark']);
+    }
+}
+
+if (! function_exists('brand_head')) {
+    /**
+     * The favicon links and the colour overrides for a layout's <head>:
+     * Config\Platform::$themeColor (sidebar), $primaryColor (buttons and
+     * links) and $accentColor (focus and highlights).
+     */
+    function brand_head(): string
+    {
+        $platform = PlatformConfig::get();
+        $hex      = static fn (string $colour): ?string => preg_match('/^#[0-9a-fA-F]{6}$/', $colour) === 1 ? strtolower($colour) : null;
+        $rgb      = static fn (string $colour): string => implode(', ', array_map('hexdec', str_split(substr($colour, 1), 2)));
+        $favicon  = brand_asset('favicon');
+        $path     = (string) parse_url($favicon, PHP_URL_PATH);
+        $type     = match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+            'png'   => 'image/png',
+            'ico'   => 'image/x-icon',
+            default => 'image/svg+xml',
+        };
+
+        $vars = ['--eos-navy-deep: ' . ($hex($platform->themeColor) ?? '#021f5e')];
+
+        if (($primary = $hex($platform->primaryColor)) !== null) {
+            $vars[] = '--eos-navy: ' . $primary;
+            $vars[] = '--bs-primary-rgb: ' . $rgb($primary);
+            $vars[] = '--bs-link-color-rgb: ' . $rgb($primary);
+        }
+
+        if (($accent = $hex($platform->accentColor)) !== null) {
+            $vars[] = '--eos-gold: ' . $accent;
+            $vars[] = '--bs-focus-ring-color: rgba(' . $rgb($accent) . ', .45)';
+        }
+
+        $out = '<link rel="icon" type="' . $type . '" href="' . esc($favicon, 'attr') . '">';
+
+        if ($type === 'image/png') {
+            $out .= "\n    " . '<link rel="apple-touch-icon" href="' . esc($favicon, 'attr') . '">';
+        }
+
+        return $out . "\n    " . '<style>:root { ' . implode('; ', $vars) . '; }</style>';
     }
 }
 

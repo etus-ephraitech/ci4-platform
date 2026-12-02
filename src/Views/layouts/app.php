@@ -33,7 +33,6 @@ $workspace     = $tenancy->current();
     <meta name="csrf-header" content="<?= esc(csrf_header()) ?>">
     <meta name="csrf-hash" content="<?= esc(csrf_hash()) ?>">
     <title><?= esc($pageTitle) ?> · <?= esc(platform_name()) ?></title>
-    <link rel="icon" type="image/svg+xml" href="<?= brand_asset('mark') ?>">
 
     <script>
         // Apply the saved sidebar state before first paint to avoid a jump.
@@ -48,7 +47,7 @@ $workspace     = $tenancy->current();
     <link href="https://cdn.datatables.net/2.1.8/css/dataTables.bootstrap5.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/2.1.4/toastr.min.css" rel="stylesheet">
     <link href="<?= platform_asset('css/platform.css') ?>" rel="stylesheet">
-    <style>:root { --eos-navy-deep: <?= preg_match('/^#[0-9a-fA-F]{3,8}$/', $platform->themeColor) === 1 ? $platform->themeColor : '#021f5e' ?>; }</style>
+    <?= brand_head() ?>
     <?= $this->renderSection('styles') ?>
 </head>
 <body class="eos">
