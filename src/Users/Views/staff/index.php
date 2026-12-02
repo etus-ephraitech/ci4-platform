@@ -1,8 +1,11 @@
 <?php
 /**
  * @var CodeIgniter\View\View $this
- * @var array<string, int>    $counts
+ * @var array<string, int>    $counts     centrally: the platform's own staff
  * @var array<string, string> $roles
+ * @var bool                  $atCentral  multi-tenant, no workspace selected
+ * @var array<string, string> $workspaces slug => name (central)
+ * @var int                   $misplaced  accounts with workspace roles given platform-wide (central)
  */
 ?>
 <?= $this->extend('Ephraitech\Platform\Views\layouts\app') ?>
@@ -14,6 +17,14 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
+<?php if ($atCentral): ?>
+    <p class="eos-muted">Your own staff: people with a platform role. Each workspace adds and manages its own staff from inside the workspace; choose <strong>Workspace staff</strong> or a workspace below to see them.</p>
+    <?php if ($misplaced > 0): ?>
+        <div class="alert alert-danger" role="alert">
+            <strong><?= $misplaced ?> <?= $misplaced === 1 ? 'account holds' : 'accounts hold' ?> a workspace role or permission given platform-wide</strong>, so it holds in every workspace. Open each (they are marked "every workspace") and choose <strong>Take away platform-wide access</strong>, then add them inside their own workspace.
+        </div>
+    <?php endif ?>
+<?php endif ?>
 <dl class="eos-stats">
     <div><dt>Active</dt><dd><?= (int) ($counts['active'] ?? 0) ?></dd></div>
     <div><dt>Suspended</dt><dd><?= (int) ($counts['suspended'] ?? 0) ?></dd></div>
@@ -22,6 +33,24 @@
 
 <section class="eos-panel">
     <div class="eos-filters eos-filters-inline">
+        <?php if ($atCentral): ?>
+            <div>
+                <label class="form-label" for="f-who">Whose staff</label>
+                <select class="form-select" id="f-who" data-eos-filter="#staff-table">
+                    <option value="platform">Platform staff</option>
+                    <option value="workspaces">Workspace staff</option>
+                    <option value="all">Everyone</option>
+                    <option value="none">No access anywhere</option>
+                    <?php if ($workspaces !== []): ?>
+                        <optgroup label="One workspace">
+                            <?php foreach ($workspaces as $slug => $name): ?>
+                                <option value="<?= esc($slug, 'attr') ?>"><?= esc($name) ?></option>
+                            <?php endforeach ?>
+                        </optgroup>
+                    <?php endif ?>
+                </select>
+            </div>
+        <?php endif ?>
         <div>
             <label class="form-label" for="f-status">Status</label>
             <select class="form-select" id="f-status" data-eos-filter="#staff-table">
@@ -47,7 +76,8 @@
                 <tr>
                     <th scope="col">Name</th>
                     <th scope="col">Email and phone</th>
-                    <th scope="col">Roles</th>
+                    <th scope="col"><?= $atCentral ? 'Platform roles' : 'Roles' ?></th>
+                    <?php if ($atCentral): ?><th scope="col">Workspaces</th><?php endif ?>
                     <th scope="col">Status</th>
                     <th scope="col">Last sign-in</th>
                 </tr>
@@ -60,18 +90,25 @@
 <?= $this->section('scripts') ?>
 <script>
 (function () {
-    var role = new URLSearchParams(window.location.search).get('role');
+    var query = new URLSearchParams(window.location.search);
+    var role = query.get('role');
+    var who = document.getElementById('f-who');
     if (role) {
         document.getElementById('f-role').value = role;
         document.getElementById('f-status').value = '';
     }
+    if (who && query.get('who') && who.querySelector('option[value="' + CSS.escape(query.get('who')) + '"]')) {
+        who.value = query.get('who');
+    }
 })();
 EOS.table('#staff-table', <?= json_encode(url_to('users.staff.data')) ?>, [
-    null, { orderable: false }, { orderable: false }, null, null
+    null, { orderable: false }, { orderable: false },<?= $atCentral ? ' { orderable: false },' : '' ?> null, null
 ], function () {
+    var who = document.getElementById('f-who');
     return {
         status: document.getElementById('f-status').value,
-        role: document.getElementById('f-role').value
+        role: document.getElementById('f-role').value,
+        who: who ? who.value : ''
     };
 });
 </script>

@@ -17,6 +17,11 @@
  * @var list<string>                              $globalRoles      platform-wide roles (multi-tenant, in a workspace)
  * @var bool                                      $canManageAccount the account itself may be changed from here
  * @var bool                                      $inWorkspace
+ * @var bool                                      $atCentral        multi-tenant, no workspace selected
+ * @var array<string, list<string>>               $workspaces       central: tenant => their roles there
+ * @var array<string, string>                     $workspaceNames   central: slug => name
+ * @var array{roles: list<string>, permissions: list<string>}|null $misplaced central: workspace access given platform-wide
+ * @var list<string>                              $platformRoles
  */
 $name   = display_name($user);
 $tones  = ['active' => 'success', 'pending' => 'gold', 'suspended' => 'danger', 'inactive' => 'muted'];
@@ -25,6 +30,7 @@ $status = (string) $user->status;
 $superRole   = Ephraitech\Platform\Config\PlatformConfig::auth()->superRole;
 $canManage   = can('roles.manage');
 $effectiveSet = array_flip($effective);
+$grantable    = static fn (string $permission): bool => (new Ephraitech\Platform\Users\Libraries\StaffService())->isPlatformPermission($permission);
 $directSet    = array_flip($direct);
 ?>
 <?= $this->extend('Ephraitech\Platform\Views\layouts\app') ?>
@@ -44,6 +50,20 @@ $directSet    = array_flip($direct);
             <button class="btn btn-sm btn-outline-secondary" type="button" data-copy="#temp-password"><i class="bi bi-clipboard me-1"></i>Copy</button>
         </div>
         <p class="small mb-0 mt-2">Give it to them in person or by phone, not over email. They should change it from their account menu after signing in.</p>
+    </div>
+<?php endif ?>
+
+<?php if ($misplaced !== null): ?>
+    <div class="alert alert-danger" role="alert">
+        <p class="mb-2"><strong>This person holds workspace access platform-wide</strong>, so it holds in every workspace:
+            <?= esc(implode(', ', array_merge(array_map(static fn (string $r): string => ($roleCatalog[$r]['title'] ?? Ephraitech\Platform\Users\Libraries\RoleCatalog::all()[$r]['title'] ?? $r) . ' (role)', $misplaced['roles']), $misplaced['permissions']))) ?>.
+            Take it away here, then give them their roles inside their own workspace.</p>
+        <?php if (can('roles.manage')): ?>
+            <form action="<?= url_to('users.staff.platform', $user->id) ?>" method="post" data-eos-confirm="Take away <?= esc($name, 'attr') ?>'s platform-wide workspace access? Their roles inside workspaces stay." data-eos-confirm-label="Take it away">
+                <?= csrf_field() ?>
+                <button class="btn btn-sm btn-danger" type="submit"><i class="bi bi-shield-x me-1"></i>Take away platform-wide access</button>
+            </form>
+        <?php endif ?>
     </div>
 <?php endif ?>
 
@@ -73,6 +93,23 @@ $directSet    = array_flip($direct);
                 <dt>App sessions</dt><dd><?= $apiTokens ?> open</dd>
             </dl>
         </section>
+
+        <?php if ($atCentral): ?>
+            <section class="eos-panel" aria-labelledby="their-workspaces">
+                <h2 class="eos-section-title" id="their-workspaces">Workspaces</h2>
+                <?php if ($workspaces === []): ?>
+                    <p class="eos-muted mb-0">No workspace.</p>
+                <?php else: ?>
+                    <ul class="list-unstyled mb-2">
+                        <?php foreach ($workspaces as $tenant => $there): ?>
+                            <li class="mb-1"><strong><?= esc($workspaceNames[$tenant] ?? $tenant) ?></strong>
+                                <small class="eos-muted d-block"><?= $there === [] ? 'Extra permissions only' : esc(implode(', ', array_map(static fn (string $r): string => Ephraitech\Platform\Users\Libraries\RoleCatalog::all()[$r]['title'] ?? $r, $there))) ?></small></li>
+                        <?php endforeach ?>
+                    </ul>
+                    <p class="small eos-muted mb-0">Their roles in a workspace are given by that workspace, from its Staff screen.</p>
+                <?php endif ?>
+            </section>
+        <?php endif ?>
 
         <?php if ($inWorkspace && ! $isSelf && can('users.update')): ?>
             <section class="eos-panel" aria-labelledby="ws-actions">
@@ -157,6 +194,9 @@ $directSet    = array_flip($direct);
                 <h2 id="roles-title">Roles</h2>
                 <?php if ($canManage): ?><a href="<?= url_to('users.roles') ?>">What each role can do</a><?php endif ?>
             </header>
+            <?php if ($atCentral): ?>
+                <p class="small eos-muted">Platform roles only. A role given here holds in every workspace, so workspace roles (owner, doctor…) are given inside each workspace.</p>
+            <?php endif ?>
             <?php if ($canManage): ?>
                 <form action="<?= url_to('users.staff.roles', $user->id) ?>" method="post">
                     <?= csrf_field() ?>
@@ -170,7 +210,7 @@ $directSet    = array_flip($direct);
                                 <input type="checkbox" name="roles[]" value="<?= esc($key, 'attr') ?>"<?= $checked ? ' checked' : '' ?><?= $disabled ? ' disabled' : '' ?>>
                                 <?php if ($disabled && $checked): ?><input type="hidden" name="roles[]" value="<?= esc($key, 'attr') ?>"><?php endif ?>
                                 <span>
-                                    <strong><?= esc($role['title']) ?></strong>
+                                    <strong><?= esc($role['title']) ?><?php if ($atCentral && ! in_array($key, $platformRoles, true)): ?> <span class="eos-pill eos-pill-danger">every workspace</span><?php endif ?></strong>
                                     <small><?= esc($role['description']) ?></small>
                                 </span>
                             </label>
@@ -221,7 +261,7 @@ $directSet    = array_flip($direct);
                                         <?php if ($isDirect): ?><span class="eos-pill eos-pill-gold">Extra</span><?php endif ?>
                                     </span>
                                     <span class="visually-hidden"><?= $has ? 'Allowed' : 'Not allowed' ?></span>
-                                    <?php if ($canManage && ! $isSuper && ($isDirect || ! $has)): ?>
+                                    <?php if ($canManage && ! $isSuper && ($isDirect || (! $has && (! $atCentral || $grantable($permission))))): ?>
                                         <form action="<?= url_to('users.staff.permission', $user->id) ?>" method="post">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="permission" value="<?= esc($permission, 'attr') ?>">

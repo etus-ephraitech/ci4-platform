@@ -78,6 +78,7 @@ class DeployCheck extends BaseCommand
             $this->roles();
             $this->owner();
             $this->tenants();
+            $this->platformAccess();
         }
 
         if (! $wiringOnly) {
@@ -104,6 +105,29 @@ class DeployCheck extends BaseCommand
         CLI::write($this->warns > 0 ? 'Ready, with ' . $this->warns . ' thing(s) to finish.' : 'Ready.', $this->warns > 0 ? 'yellow' : 'green');
 
         return EXIT_SUCCESS;
+    }
+
+    /**
+     * Multi-tenant: workspace roles or permissions given platform-wide hold
+     * in every workspace (see Config\Platform::$platformPermissions).
+     */
+    private function platformAccess(): void
+    {
+        if (! service('tenancy')->isMulti()) {
+            return;
+        }
+
+        try {
+            $found = (new \Ephraitech\Platform\Users\Libraries\StaffService())->misplacedAccess();
+        } catch (Throwable $e) {
+            $this->add('fail', 'Platform-wide access', $e->getMessage());
+
+            return;
+        }
+
+        $this->add($found === [] ? 'ok' : 'warn', 'Platform-wide access', $found === []
+            ? 'Only platform roles and permissions are given outside workspaces'
+            : count($found) . ' account(s) hold workspace roles or permissions platform-wide, which hold in every workspace: php spark users:platform-access to see them, --remove to take them away');
     }
 
     // ------------------------------------------------------------------

@@ -25,7 +25,8 @@ use RuntimeException;
 /**
  * People and their access. In a single install: everyone. In a
  * multi-tenant install: the members of the current workspace, or (with
- * no workspace selected) every account, for the platform owner.
+ * no workspace selected) the platform owner's own staff, with the
+ * workspaces' staff a filter away and marked with their workspaces.
  */
 class StaffController extends BaseModuleController
 {
@@ -44,6 +45,13 @@ class StaffController extends BaseModuleController
      * @var array<int, list<string>>
      */
     private array $rowRoles = [];
+
+    /**
+     * Central: the workspaces of the people on the current data page.
+     *
+     * @var array<int, array<string, list<string>>>
+     */
+    private array $rowPlaces = [];
 
     private Auth $authConfig;
 
@@ -65,19 +73,38 @@ class StaffController extends BaseModuleController
         $counts  = [];
         $builder = $this->db()->table($users . ' u')->select('u.status, COUNT(*) AS n')->where('u.deleted_at', null)->groupBy('u.status');
 
-        foreach ($this->scope($builder)->get()->getResultArray() as $row) {
+        $this->scope($builder);
+
+        if ($this->staff->atCentral()) {
+            $this->who($builder, 'platform');
+        }
+
+        foreach ($builder->get()->getResultArray() as $row) {
             $counts[$row['status']] = (int) $row['n'];
         }
 
         return $this->page('Ephraitech\Platform\Users\Views\staff\index', 'Staff', [
             'counts'      => $counts,
-            'roles'       => $this->roleOptions(),
+            'roles'       => $this->staff->atCentral() ? array_map(static fn (array $r): string => $r['title'], RoleCatalog::all()) : $this->roleOptions(),
             'inWorkspace' => $this->staff->inWorkspace(),
+            'atCentral'   => $this->staff->atCentral(),
+            'workspaces'  => $this->staff->atCentral() ? $this->workspaceNames() : [],
+            'misplaced'   => $this->staff->atCentral() ? count($this->staff->misplacedAccess()) : 0,
         ], [['Staff']]);
     }
 
     public function data(): ResponseInterface
     {
+        // Everything read from the database goes before the users query is
+        // built: another query on the connection forgets its table alias
+        // ("u"), and with a table prefix the query then fails.
+        $central    = $this->staff->atCentral();
+        $names      = $central ? $this->workspaceNames() : [];
+        $role       = (string) $this->request->getGet('role');
+        $roleValid  = RoleCatalog::exists($role);
+        $roleTitles = array_map(static fn (array $r): string => $r['title'], RoleCatalog::all());
+        $platform   = $this->staff->platformRoles();
+
         $users = $this->authConfig->table('users');
         $ids   = $this->authConfig->table('identities');
         $ur    = $this->authConfig->table('user_roles');
@@ -95,37 +122,52 @@ class StaffController extends BaseModuleController
 
         $this->scope($builder);
 
+        if ($central) {
+            $this->who($builder, (string) ($this->request->getGet('who') ?: 'platform'));
+        }
+
         $status = (string) $this->request->getGet('status');
         if (array_key_exists($status, self::STATUS_LABELS)) {
             $builder->where('u.status', $status);
         }
 
-        $role = (string) $this->request->getGet('role');
-        if (RoleCatalog::exists($role)) {
-            $builder->where("EXISTS (SELECT 1 FROM {$ur} x JOIN {$roles} r ON r.id = x.role_id WHERE x.user_id = u.id AND x.tenant_id = " . $db->escape($this->staff->tenant()) . ' AND r.name = ' . $db->escape($role) . ')', null, false);
+        if ($roleValid) {
+            // Centrally, a role in the workspace chosen, platform-wide, or anywhere.
+            $who   = (string) ($this->request->getGet('who') ?: 'platform');
+            $where = match (true) {
+                ! $central                          => ' AND x.tenant_id = ' . $db->escape($this->staff->tenant()),
+                $who === 'platform'                 => " AND x.tenant_id = ''",
+                isset($this->workspaceNames()[$who]) => ' AND x.tenant_id = ' . $db->escape($who),
+                default                             => '',
+            };
+            $builder->where("EXISTS (SELECT 1 FROM {$ur} x JOIN {$roles} r ON r.id = x.role_id WHERE x.user_id = u.id{$where} AND r.name = " . $db->escape($role) . ')', null, false);
         }
 
-        $roleTitles = array_map(static fn (array $r): string => $r['title'], RoleCatalog::all());
 
         $table = (new DataTable($builder, $this->request))
             ->searchable(['u.first_name', 'u.last_name', 'u.job_title'])
-            ->orderable([0 => 'u.first_name', 3 => 'u.status', 4 => 'u.last_login_at'])
+            ->orderable($central ? [0 => 'u.first_name', 4 => 'u.status', 5 => 'u.last_login_at'] : [0 => 'u.first_name', 3 => 'u.status', 4 => 'u.last_login_at'])
             ->defaultOrder('u.first_name', 'asc')
-            ->prepare(function (array $rows): void {
-                $this->rowRoles = $this->staff->assignedRolesFor(array_map(static fn (array $r): int => (int) $r['id'], $rows));
+            ->prepare(function (array $rows) use ($central): void {
+                $ids            = array_map(static fn (array $r): int => (int) $r['id'], $rows);
+                $this->rowRoles = $this->staff->assignedRolesFor($ids);
+                $this->rowPlaces = $central ? $this->staff->workspacesFor($ids) : [];
             })
-            ->format(fn (array $u): array => [
+            ->format(fn (array $u): array => array_merge([
                 '<div class="d-flex align-items-center gap-2"><span class="eos-avatar eos-avatar-sm" aria-hidden="true">' . esc(initials($this->nameOf($u))) . '</span>'
                     . '<div><a href="' . url_to('users.staff.show', $u['id']) . '" class="fw-semibold">' . esc($this->nameOf($u)) . '</a>'
                     . ($u['job_title'] ? '<small class="d-block eos-muted">' . esc($u['job_title']) . '</small>' : '') . '</div></div>',
                 esc((string) $u['email']) . ($u['phone'] ? '<small class="d-block eos-muted">' . esc($u['phone']) . '</small>' : ''),
                 implode(' ', array_map(
-                    static fn (string $r): string => '<span class="eos-pill eos-pill-primary">' . esc($roleTitles[$r] ?? $r) . '</span>',
+                    static fn (string $r): string => ! $central || in_array($r, $platform, true)
+                        ? '<span class="eos-pill eos-pill-primary">' . esc($roleTitles[$r] ?? $r) . '</span>'
+                        : '<span class="eos-pill eos-pill-danger" title="A workspace role given platform-wide: it holds in every workspace">' . esc($roleTitles[$r] ?? $r) . ' · every workspace</span>',
                     $this->rowRoles[(int) $u['id']] ?? []
-                )),
+                )) ?: ($central ? '<span class="eos-muted">—</span>' : ''),
+            ], $central ? [$this->placesCell($this->rowPlaces[(int) $u['id']] ?? [], $names, $roleTitles)] : [], [
                 $this->statusBadge((string) $u['status']),
                 $u['last_login_at'] ? esc(date('j M Y, H:i', strtotime((string) $u['last_login_at']))) : '<span class="eos-muted">Never</span>',
-            ]);
+            ]));
 
         return $this->response->setJSON($table->response());
     }
@@ -168,10 +210,11 @@ class StaffController extends BaseModuleController
         $user = $result['user'];
 
         if ($result['existing']) {
-            audit('Users', 'user.added', 'Added ' . $this->nameOf($user) . ' to the workspace with roles ' . implode(', ', (array) $data['roles']), 'user', $user->id);
+            $where = $this->staff->atCentral() ? 'the platform' : 'the workspace';
+            audit('Users', 'user.added', 'Added ' . $this->nameOf($user) . ' to ' . $where . ' with roles ' . implode(', ', (array) $data['roles']), 'user', $user->id);
 
             return redirect()->route('users.staff.show', [$user->id])
-                ->with('message', $this->nameOf($user) . ' already had an account, so they were added to this workspace. They sign in as before.');
+                ->with('message', $this->nameOf($user) . ' already had an account, so they were given the ' . ($this->staff->atCentral() ? 'platform role' : 'roles in this workspace') . '. They sign in as before.');
         }
 
         audit('Users', 'user.created', 'Created an account for ' . $this->nameOf($user) . ' with roles ' . implode(', ', (array) $data['roles']), 'user', $user->id);
@@ -198,6 +241,20 @@ class StaffController extends BaseModuleController
         $direct  = $this->staff->directPermissions($id);
 
         $effective = service('authAuthorizer')->permissionsFor($user, $this->staff->tenant());
+        $central   = $this->staff->atCentral();
+        $grouped   = $catalog->grouped();
+
+        // The platform owner's side gives only platform permissions: the
+        // others are shown (to see what the person can do) but not given.
+        if ($central) {
+            foreach ($grouped as $group => $permissions) {
+                foreach (array_keys($permissions) as $permission) {
+                    if (! $this->staff->isPlatformPermission($permission) && ! in_array($permission, $direct, true) && ! in_array($permission, $effective, true)) {
+                        unset($grouped[$group][$permission]);
+                    }
+                }
+            }
+        }
 
         $activity = model(AuditLogModel::class, false)->filtered(['user_id' => (string) $id])->findAll(10);
 
@@ -211,7 +268,12 @@ class StaffController extends BaseModuleController
             'isSuper'           => $this->staff->isSuper($user),
             'actorIsSuper'      => $this->staff->isSuper($this->actor()),
             'isSelf'            => (int) $user->id === (int) user_id(),
-            'grouped'           => $catalog->grouped(),
+            'grouped'           => $grouped,
+            'atCentral'         => $central,
+            'workspaces'        => $central ? ($this->staff->workspacesFor([$id])[$id] ?? []) : [],
+            'workspaceNames'    => $central ? $this->workspaceNames() : [],
+            'misplaced'         => $central ? ($this->staff->misplacedAccess()[$id] ?? null) : null,
+            'platformRoles'     => $this->staff->platformRoles(),
             'effective'         => $effective,
             'direct'            => $direct,
             'statusLabels'      => self::STATUS_LABELS,
@@ -363,6 +425,32 @@ class StaffController extends BaseModuleController
     }
 
     /**
+     * Central: take away workspace roles and permissions given platform-wide
+     * (they held in every workspace). Roles inside workspaces stay.
+     */
+    public function platformAccess(int $id): RedirectResponse
+    {
+        $user = $this->userOr404($id);
+
+        if (! $this->staff->atCentral()) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+
+        $removed = $this->staff->removeMisplacedAccess($user);
+
+        if ($removed['roles'] === [] && $removed['permissions'] === []) {
+            return redirect()->route('users.staff.show', [$id])->with('message', 'Nothing to take away.');
+        }
+
+        audit('Users', 'user.platform_access', 'Took away workspace access given platform-wide from ' . $this->nameOf($user), 'user', $id, [
+            'roles'       => ['from' => implode(', ', $removed['roles']), 'to' => ''],
+            'permissions' => ['from' => implode(', ', $removed['permissions']), 'to' => ''],
+        ]);
+
+        return redirect()->route('users.staff.show', [$id])->with('message', 'Done. ' . $this->nameOf($user) . ' keeps only the roles given inside each workspace, and was signed out of the apps.');
+    }
+
+    /**
      * Multi-tenant: take this person out of the workspace (their account stays).
      */
     public function remove(int $id): RedirectResponse
@@ -478,6 +566,59 @@ class StaffController extends BaseModuleController
         }
 
         return $builder;
+    }
+
+    /**
+     * Central: whose accounts to list. platform: holders of a role or
+     * permission given platform-wide; workspaces: people who belong to
+     * workspaces only; none: no access anywhere; all; or a workspace's slug.
+     */
+    private function who(BaseBuilder $builder, string $who): void
+    {
+        $db       = $this->db();
+        $ur       = $db->prefixTable($this->authConfig->table('user_roles'));
+        $up       = $db->prefixTable($this->authConfig->table('user_permissions'));
+        $platform = "(EXISTS (SELECT 1 FROM {$ur} w WHERE w.user_id = u.id AND w.tenant_id = '') OR EXISTS (SELECT 1 FROM {$up} w WHERE w.user_id = u.id AND w.tenant_id = ''))";
+        $inside   = "(EXISTS (SELECT 1 FROM {$ur} w WHERE w.user_id = u.id AND w.tenant_id != '') OR EXISTS (SELECT 1 FROM {$up} w WHERE w.user_id = u.id AND w.tenant_id != ''))";
+
+        match (true) {
+            $who === 'all'        => null,
+            $who === 'workspaces' => $builder->where("NOT {$platform} AND {$inside}", null, false),
+            $who === 'none'       => $builder->where("NOT {$platform} AND NOT {$inside}", null, false),
+            $who !== 'platform' && isset($this->workspaceNames()[$who]) => $builder->where("(EXISTS (SELECT 1 FROM {$ur} w WHERE w.user_id = u.id AND w.tenant_id = " . $db->escape($who) . ") OR EXISTS (SELECT 1 FROM {$up} w WHERE w.user_id = u.id AND w.tenant_id = " . $db->escape($who) . '))', null, false),
+            default               => $builder->where($platform, null, false),
+        };
+    }
+
+    /**
+     * @return array<string, string> slug => name
+     */
+    private function workspaceNames(): array
+    {
+        static $names = null;
+
+        return $names ??= array_column(model(\Ephraitech\Platform\Models\TenantModel::class, false)->select('slug, name')->orderBy('name', 'asc')->findAll(), 'name', 'slug');
+    }
+
+    /**
+     * @param array<string, list<string>> $places tenant => roles there
+     * @param array<string, string>       $names
+     * @param array<string, string>       $roleTitles
+     */
+    private function placesCell(array $places, array $names, array $roleTitles): string
+    {
+        if ($places === []) {
+            return '<span class="eos-muted">—</span>';
+        }
+
+        $out = [];
+
+        foreach ($places as $tenant => $roles) {
+            $title = $roles === [] ? 'Extra permissions only' : implode(', ', array_map(static fn (string $r): string => $roleTitles[$r] ?? $r, $roles));
+            $out[] = '<span class="eos-pill eos-pill-muted" title="' . esc($title, 'attr') . '">' . esc($names[$tenant] ?? $tenant) . '</span>';
+        }
+
+        return implode(' ', $out);
     }
 
     private function db(): \CodeIgniter\Database\BaseConnection

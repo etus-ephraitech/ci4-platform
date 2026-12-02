@@ -25,6 +25,7 @@ $routes->group('admin', ['namespace' => 'Ephraitech\Platform\Users\Controllers']
     $routes->post('staff/(:num)/password', 'StaffController::password/$1', ['as' => 'users.staff.password', 'filter' => $can('users.update')]);
     $routes->post('staff/(:num)/sign-out', 'StaffController::signOut/$1', ['as' => 'users.staff.signout', 'filter' => $can('tokens.manage')]);
     $routes->post('staff/(:num)/permission', 'StaffController::permission/$1', ['as' => 'users.staff.permission', 'filter' => $can('roles.manage')]);
+    $routes->post('staff/(:num)/platform-access', 'StaffController::platformAccess/$1', ['as' => 'users.staff.platform', 'filter' => $can('roles.manage')]);
     $routes->post('staff/(:num)/remove', 'StaffController::remove/$1', ['as' => 'users.staff.remove', 'filter' => $can('users.update')]);
     $routes->post('staff/(:num)/delete', 'StaffController::delete/$1', ['as' => 'users.staff.delete', 'filter' => $can('users.delete')]);
 

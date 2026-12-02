@@ -109,7 +109,9 @@ class DataTable
      */
     public function response(): array
     {
-        $total = (clone $this->builder)->countAllResults();
+        // Counted without resetting: a reset clears the connection's table
+        // aliases, and with a table prefix the next query loses them.
+        $total = (clone $this->builder)->countAllResults(false);
 
         $filteredBuilder = clone $this->builder;
         $term            = trim((string) ($this->request->getGet('search')['value'] ?? ''));
@@ -126,7 +128,7 @@ class DataTable
             $filteredBuilder->groupEnd();
         }
 
-        $filtered = (clone $filteredBuilder)->countAllResults();
+        $filtered = (clone $filteredBuilder)->countAllResults(false);
 
         $order     = $this->request->getGet('order')[0] ?? null;
         $column    = is_array($order) ? ($this->orderable[(int) ($order['column'] ?? -1)] ?? null) : null;
