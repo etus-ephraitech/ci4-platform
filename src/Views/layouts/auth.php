@@ -32,14 +32,13 @@ $phone   = trim((string) setting('company.phone', ''));
     <meta name="theme-color" content="<?= esc($platform->themeColor, 'attr') ?>">
     <meta name="robots" content="noindex, nofollow">
     <title><?= esc($pageTitle ?? 'Sign in') ?> · <?= esc($company) ?></title>
-    <link rel="icon" type="image/svg+xml" href="<?= brand_asset('mark') ?>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="<?= platform_asset('css/platform.css') ?>" rel="stylesheet">
-    <style>:root { --eos-navy-deep: <?= preg_match('/^#[0-9a-fA-F]{3,8}$/', $platform->themeColor) === 1 ? $platform->themeColor : '#021f5e' ?>; }</style>
+    <?= brand_head() ?>
 </head>
 <body class="eos eos-auth">
     <aside class="eos-auth-brand">

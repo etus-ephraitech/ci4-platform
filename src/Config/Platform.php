@@ -48,16 +48,29 @@ class Platform extends BaseConfig
     public string $themeColor = '#021f5e';
 
     /**
+     * Buttons, links and highlights. Empty: the platform's navy.
+     */
+    public string $primaryColor = '';
+
+    /**
+     * The accent: focus rings, the active menu item's marker, badges.
+     * Empty: the platform's gold.
+     */
+    public string $accentColor = '';
+
+    /**
      * Logo files, as paths under public/. NULL uses the platform's default
      * mark (vendor/platform/brand/...). Keep your own in public/assets/brand.
+     * The favicon (SVG, PNG or ICO) falls back to the mark.
      *
-     * @var array{logo: ?string, logoOnDark: ?string, mark: ?string, markOnDark: ?string}
+     * @var array{logo: ?string, logoOnDark: ?string, mark: ?string, markOnDark: ?string, favicon?: ?string}
      */
     public array $brand = [
         'logo'       => null,
         'logoOnDark' => null,
         'mark'       => null,
         'markOnDark' => null,
+        'favicon'    => null,
     ];
 
     /**

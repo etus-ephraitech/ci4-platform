@@ -6,6 +6,17 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-02
+
+### Added
+- `Config\Platform::$primaryColor` (buttons and links) and `$accentColor`
+  (focus and highlights), next to `$themeColor` (the sidebar).
+- `$brand['favicon']` (SVG, PNG or ICO; falls back to the mark), with an
+  apple-touch-icon for PNG.
+- `brand_head()`: the favicon links and the colour overrides, used by both
+  layouts. Brand files under public/ get a version in their URL, so a
+  replaced logo shows at once.
+
 ## [0.1.6] - 2026-12-02
 
 ### Added
