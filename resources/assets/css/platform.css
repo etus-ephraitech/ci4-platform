@@ -155,6 +155,8 @@ body.eos { font-size: .9375rem; line-height: 1.55; }
 .eos-user-text small { font-size: .75rem; color: var(--eos-muted); }
 .eos-avatar { display: inline-grid; place-items: center; flex: none; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--eos-navy); color: #fff; font-size: .78rem; font-weight: 600; box-shadow: inset 0 0 0 2px rgba(228, 159, 37, .55); }
 .eos-avatar-sm { width: 1.75rem; height: 1.75rem; font-size: .7rem; box-shadow: none; }
+.eos-avatar.has-photo { background: var(--eos-surface-2, #eef1f6); overflow: hidden; }
+.eos-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
 
 .eos-main { flex: 1; padding: 1.75rem 2rem 3rem; outline: none; width: 100%; max-width: 1600px; }
 .eos-page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; }

@@ -6,6 +6,25 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-02
+
+### Added
+- Profile pictures. `Users\Libraries\Photos` keeps an upload (JPEG, PNG
+  or WebP, up to 5 MB) cut square from the middle at 320 pixels in
+  `writable/uploads/photos/<id>-<random>.jpg`, the name in a new
+  `users.photo` column (migration; written directly, so not in
+  `$userAllowedFields`). `GET photos/<name>` serves it to people signed in,
+  cached for good. Everyone sets their own at **Your photo** (account
+  menu, `account/photo`); Staff adds or removes it for people whose
+  account it manages.
+- `avatar($user, $size, $name)`: the photo or the initials, in the top
+  bar, the staff list and page, and Recent activity (the audit log reads
+  `photo` with the names).
+- `deploy:check` warns when the gd or zip extension is off.
+
+### Upgrading
+- Run `php spark platform:migrate` and `php spark platform:publish`.
+
 ## [0.1.5] - 2026-12-02
 
 The platform owner's side keeps to platform staff.

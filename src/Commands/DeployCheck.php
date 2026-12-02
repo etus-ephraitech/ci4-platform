@@ -143,6 +143,11 @@ class DeployCheck extends BaseCommand
         $missing = array_values(array_filter($wanted, static fn (string $e): bool => ! extension_loaded($e)));
         $this->add($missing === [] ? 'ok' : 'fail', 'PHP extensions', $missing === [] ? implode(', ', $wanted) : 'Missing: ' . implode(', ', $missing) . ' (cPanel → Select PHP Version → Extensions)');
 
+        $optional = array_values(array_filter(['gd', 'zip'], static fn (string $e): bool => ! extension_loaded($e)));
+        if ($optional !== []) {
+            $this->add('warn', 'Optional extensions', 'Off: ' . implode(', ', $optional) . ' (gd: staff photos and logos; zip: Excel files). cPanel → Select PHP Version → Extensions');
+        }
+
         $limit = $this->bytes((string) ini_get('memory_limit'));
         $this->add($limit === -1 || $limit >= 128 * 1024 ** 2 ? 'ok' : 'warn', 'PHP memory_limit', (string) ini_get('memory_limit') . ($limit !== -1 && $limit < 128 * 1024 ** 2 ? ' (128M or more recommended)' : ''));
     }

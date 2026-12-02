@@ -299,6 +299,28 @@ if (! function_exists('initials')) {
     }
 }
 
+if (! function_exists('avatar')) {
+    /**
+     * A person's round picture: their photo, or their initials. $size is
+     * '', 'sm', 'lg' or 'xl' (the eos-avatar sizes).
+     *
+     * @param array<string, mixed>|object|null $user with first_name, last_name and photo
+     */
+    function avatar(array|object|null $user, string $size = '', ?string $name = null): string
+    {
+        $name  ??= display_name($user);
+        $photo   = is_array($user) ? ($user['photo'] ?? null) : (is_object($user) ? ($user->photo ?? null) : null);
+        $url     = \Ephraitech\Platform\Users\Libraries\Photos::url(is_string($photo) ? $photo : null);
+        $class   = 'eos-avatar' . ($size !== '' ? ' eos-avatar-' . $size : '') . ($url !== null ? ' has-photo' : '');
+
+        if ($url === null) {
+            return '<span class="' . $class . '" aria-hidden="true">' . esc(initials($name)) . '</span>';
+        }
+
+        return '<span class="' . $class . '"><img src="' . esc($url, 'attr') . '" alt="' . esc($name, 'attr') . '" loading="lazy" decoding="async"></span>';
+    }
+}
+
 if (! function_exists('menu_is_active')) {
     /**
      * Whether a menu URL is the current page or one of its children.

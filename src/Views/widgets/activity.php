@@ -14,7 +14,7 @@
         <ul class="eos-activity">
             <?php foreach ($rows as $row): ?>
                 <li>
-                    <span class="eos-avatar eos-avatar-sm" aria-hidden="true"><?= esc(initials(display_name($row))) ?></span>
+                    <?= avatar($row, 'sm') ?>
                     <div>
                         <p><strong><?= esc(display_name($row)) ?></strong> <?= esc(lcfirst($row['description'])) ?></p>
                         <small><?= esc($row['module']) ?>, <time datetime="<?= esc($row['created_at'], 'attr') ?>"><?= esc(date('j M, H:i', strtotime((string) $row['created_at']))) ?></time></small>

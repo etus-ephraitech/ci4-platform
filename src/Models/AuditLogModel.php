@@ -47,7 +47,7 @@ class AuditLogModel extends Model
     {
         $users = PlatformConfig::auth()->table('users');
 
-        $this->select("{$this->table}.*, {$users}.first_name, {$users}.last_name")
+        $this->select("{$this->table}.*, {$users}.first_name, {$users}.last_name, {$users}.photo")
             ->join($users, "{$users}.id = {$this->table}.user_id", 'left')
             ->orderBy("{$this->table}.id", 'DESC');
 
