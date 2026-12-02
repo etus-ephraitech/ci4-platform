@@ -20,5 +20,6 @@ return [
         'layout.auth.banners' => [['cell' => 'Modules\Crm\Cells\Banner::auth']],
         'platform.tenant.form'    => [['call' => 'Modules\Crm\Libraries\NewWorkspace::fields']],
         'platform.tenant.created' => [['call' => 'Modules\Crm\Libraries\NewWorkspace::created']],
+        'platform.tenant.created.central' => [['call' => 'Modules\Crm\Libraries\NewWorkspace::central']],
     ],
 ];
