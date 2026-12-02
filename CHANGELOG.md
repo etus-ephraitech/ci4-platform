@@ -6,6 +6,16 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-02
+
+### Added
+- Modules add their own fields to the New workspace form (extension point
+  `platform.tenant.form`, a `'call'` given the form) and act on them inside
+  the new workspace (`platform.tenant.created`, given the workspace and the
+  validated data; may return a sentence for the message). A contribution
+  that throws is logged and reported; the workspace is kept. See the
+  guide, "Tenants".
+
 ## [0.1.9] - 2026-12-02
 
 ### Added

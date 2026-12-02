@@ -261,6 +261,42 @@ Events: `platform.tenant.created`, `platform.tenant.updated`,
 `platform.tenant.entered`, `platform.module.changed` — subscribe in a
 module's `Config/Events.php`, e.g. to seed a new workspace or notify billing.
 
+**A module's own fields on the New workspace form.** When creating a
+workspace needs something only a module knows (the kind of business, a
+starter price list), contribute to two extension points with `'call'`:
+
+```php
+'extends' => [
+    'platform.tenant.form'    => [['call' => 'Modules\Shop\Libraries\NewWorkspace::fields']],
+    'platform.tenant.created' => [['call' => 'Modules\Shop\Libraries\NewWorkspace::created']],
+],
+```
+
+```php
+public function fields(\Ephraitech\Forms\Form $form): void
+{
+    $form->fieldset('Shop', static function () use ($form): void {
+        $form->select('shop_kind', 'Kind of shop', ['retail' => 'Retail', 'wholesale' => 'Wholesale'])
+            ->rules('required|in_list[retail,wholesale]')->default('retail');
+    });
+}
+
+public function created(array $tenant, array $data): ?string   // runs inside the new workspace
+{
+    service('platformSettings')->save('shop', ['kind' => $data['shop_kind']]);
+
+    return module_enabled('Billing') ? 'Starter prices added.' : null;   // shown after creating
+}
+```
+
+The fields show only when creating, after the workspace's own fields and
+before the owner, and their rules are checked with the rest. Both points
+are called for every installed module that contributes, even though the
+module is off at central; check `module_enabled()` inside `created` for
+what the new workspace's plan includes. What `created` returns is added
+to the message; if it throws, the workspace is kept, the error is logged
+and the message says what was not finished.
+
 ## Tenant-scoped data
 
 Every table that holds a tenant's data gets a `tenant_id` column and its model

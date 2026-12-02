@@ -9,6 +9,8 @@ use Ephraitech\Platform\Models\TenantModel;
 
 /**
  * Create a workspace (isNew) or change one's name, plan, status and domain.
+ * Modules add fields to a new workspace's form through the extension point
+ * platform.tenant.form (see TenantsController).
  */
 class TenantForm extends Form
 {
@@ -22,13 +24,20 @@ class TenantForm extends Form
     private string $baseDomain;
 
     /**
-     * @param array<string, string> $planOptions
+     * @var list<callable(Form): void> add fields to a new workspace's form
      */
-    public function __construct(array $planOptions, bool $isNew, string $baseDomain)
+    private array $extras;
+
+    /**
+     * @param array<string, string>     $planOptions
+     * @param list<callable(Form): void> $extras      new workspaces only: modules' own fields (extension point platform.tenant.form)
+     */
+    public function __construct(array $planOptions, bool $isNew, string $baseDomain, array $extras = [])
     {
         $this->planOptions = $planOptions;
         $this->isNew       = $isNew;
         $this->baseDomain  = $baseDomain;
+        $this->extras      = $isNew ? $extras : [];
 
         parent::__construct('tenant');
     }
@@ -58,6 +67,10 @@ class TenantForm extends Form
                 $this->text('domain', 'Own domain')->rules('permit_empty|max_length[190]|regex_match[/^([a-z0-9-]+\.)+[a-z]{2,}$/]')->placeholder('erp.acme.co.ug')->help('Optional. Point its DNS at this server.')->width(6);
             });
         });
+
+        foreach ($this->extras as $extra) {
+            $extra($this);
+        }
 
         if ($this->isNew) {
             $this->fieldset('Owner', function (): void {
