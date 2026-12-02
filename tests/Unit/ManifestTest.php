@@ -24,6 +24,22 @@ final class ManifestTest extends CIUnitTestCase
         $this->assertSame('Modules\Crm', $m['namespace']);
     }
 
+    public function testMenuEntriesSayWhereTheyShow(): void
+    {
+        $m = Manifest::normalise(['menu' => [
+            ['label' => 'Deals', 'route' => 'crm.deals'],
+            ['label' => 'Accounts', 'route' => 'crm.accounts', 'where' => 'central'],
+        ], 'quick' => [['label' => 'Deal', 'route' => 'crm.deals.new', 'where' => 'workspace']]], self::MODULE);
+
+        $this->assertSame(['any', 'central'], array_column($m['menu'], 'where'));
+        $this->assertSame('workspace', $m['quick'][0]['where']);
+
+        $this->expectException(ModuleException::class);
+        $this->expectExceptionMessageMatches("/'where' must be any, workspace or central/");
+
+        Manifest::normalise(['menu' => [['label' => 'Deals', 'route' => 'crm.deals', 'where' => 'tenant']]], self::MODULE);
+    }
+
     public function testBuiltInsAreAlwaysOn(): void
     {
         $m = Manifest::normalise([], ['name' => 'Users'] + self::MODULE);

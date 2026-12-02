@@ -6,6 +6,13 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-02
+
+### Added
+- Menu and "New" entries take `'where'`: `any` (default), `workspace`
+  (only inside a workspace) or `central` (only with none selected). A
+  single install shows them all. Workspaces is central-only.
+
 ## [0.1.8] - 2026-12-02
 
 ### Added

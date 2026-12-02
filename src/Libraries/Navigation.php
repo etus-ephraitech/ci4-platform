@@ -9,7 +9,8 @@ use Throwable;
 
 /**
  * Sidebar entries and "New" actions the signed-in person can use: from
- * switched-on modules, allowed by their permissions, with a route that
+ * switched-on modules, allowed by their permissions, in the right place
+ * (an entry's 'where': any, workspace or central), with a route that
  * exists. Shared by the web layout and the API context endpoint.
  */
 final class Navigation
@@ -27,7 +28,7 @@ final class Navigation
         $groups = [];
 
         foreach (service('moduleRegistry')->menu() as $item) {
-            if (! $gate->enabled($item['module']) || ! allowed($item['permission'])) {
+            if (! self::here($item) || ! $gate->enabled($item['module']) || ! allowed($item['permission'])) {
                 continue;
             }
 
@@ -59,7 +60,7 @@ final class Navigation
         $actions = [];
 
         foreach (service('moduleRegistry')->quickActions() as $action) {
-            if (! $gate->enabled($action['module']) || ! allowed($action['permission'])) {
+            if (! self::here($action) || ! $gate->enabled($action['module']) || ! allowed($action['permission'])) {
                 continue;
             }
 
@@ -73,6 +74,25 @@ final class Navigation
         }
 
         return $actions;
+    }
+
+    /**
+     * Whether an entry belongs where the person is: a workspace-only entry
+     * inside a workspace, a central-only one with none selected. A single
+     * install is both, so everything shows there.
+     *
+     * @param array<string, mixed> $entry
+     */
+    private static function here(array $entry): bool
+    {
+        $where   = (string) ($entry['where'] ?? 'any');
+        $tenancy = service('tenancy');
+
+        if ($where === 'any' || ! $tenancy->isMulti()) {
+            return true;
+        }
+
+        return $where === 'workspace' ? $tenancy->has() : ! $tenancy->has();
     }
 
     /**

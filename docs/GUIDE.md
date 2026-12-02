@@ -562,3 +562,10 @@ public array $platformPermissions = ['platform.*', 'tenants.manage', 'audit.view
 Workspace roles given platform-wide by older releases are flagged on the
 Staff page and in `deploy:check`; take them away on the account or with
 `php spark users:platform-access --remove`.
+
+**Where a menu entry shows** (multi-tenant): give a `menu` or `quick`
+entry `'where' => 'workspace'` for pages that only make sense inside a
+workspace (a clinic's own settings), or `'where' => 'central'` for the
+platform owner's pages (Workspaces). The default, `any`, shows it in both.
+A single install shows every entry.
+
