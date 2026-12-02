@@ -38,8 +38,12 @@ use Throwable;
  *     alone and hold no platform-wide role; everyone else can be removed
  *     from the workspace.
  *
- * Multi-tenant, central: the platform owner manages every account and the
- * platform-wide roles.
+ * Multi-tenant, central: the platform owner manages every account, but
+ * gives only platform roles there (the super role and
+ * Config\Platform::$centralOnlyRoles) and the permissions in
+ * Config\Platform::$platformPermissions. A role or permission given with no
+ * workspace selected holds in every workspace, so a workspace's own roles
+ * (owner, doctor, cashier...) are given inside that workspace only.
  */
 class StaffService
 {
@@ -65,6 +69,154 @@ class StaffService
     public function inWorkspace(): bool
     {
         return service('tenancy')->isMulti() && service('tenancy')->has();
+    }
+
+    /**
+     * Multi-tenant with no workspace selected: the platform owner's side.
+     */
+    public function atCentral(): bool
+    {
+        return service('tenancy')->isMulti() && ! service('tenancy')->has();
+    }
+
+    /**
+     * Roles that belong to the platform: the super role and the roles given
+     * platform-wide only.
+     *
+     * @return list<string>
+     */
+    public function platformRoles(): array
+    {
+        return array_values(array_unique(array_filter([$this->config->superRole, ...PlatformConfig::get()->centralOnlyRoles])));
+    }
+
+    /**
+     * Whether a permission may be given platform-wide
+     * (Config\Platform::$platformPermissions).
+     */
+    public function isPlatformPermission(string $permission): bool
+    {
+        return (new PermissionCatalog())->covers(PlatformConfig::get()->platformPermissions, $permission);
+    }
+
+    /**
+     * Multi-tenant: the workspaces people belong to, and their roles in each.
+     *
+     * @param list<int> $userIds
+     *
+     * @return array<int, array<string, list<string>>> user id => tenant => roles (a tenant with direct permissions only has [])
+     */
+    public function workspacesFor(array $userIds): array
+    {
+        if ($userIds === [] || ! service('tenancy')->isMulti()) {
+            return [];
+        }
+
+        $db  = db_connect($this->config->DBGroup);
+        $out = [];
+
+        $rows = $db->table($this->config->table('user_roles') . ' ur')
+            ->select('ur.user_id, ur.tenant_id, r.name')
+            ->join($this->config->table('roles') . ' r', 'r.id = ur.role_id')
+            ->whereIn('ur.user_id', $userIds)
+            ->where('ur.tenant_id !=', '')
+            ->orderBy('ur.tenant_id', 'asc')->orderBy('r.name', 'asc')
+            ->get()->getResultArray();
+
+        foreach ($rows as $row) {
+            $out[(int) $row['user_id']][(string) $row['tenant_id']][] = (string) $row['name'];
+        }
+
+        $direct = $db->table($this->config->table('user_permissions'))
+            ->select('user_id, tenant_id')->distinct()
+            ->whereIn('user_id', $userIds)
+            ->where('tenant_id !=', '')
+            ->get()->getResultArray();
+
+        foreach ($direct as $row) {
+            $out[(int) $row['user_id']][(string) $row['tenant_id']] ??= [];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Multi-tenant: accounts holding, platform-wide, a role or permission
+     * that belongs inside a workspace (given before the platform kept them
+     * apart). Such a role or permission holds in every workspace.
+     *
+     * @return array<int, array{roles: list<string>, permissions: list<string>}> user id => what is out of place
+     */
+    public function misplacedAccess(): array
+    {
+        if (! service('tenancy')->isMulti()) {
+            return [];
+        }
+
+        $db       = db_connect($this->config->DBGroup);
+        $platform = $this->platformRoles();
+        $excluded = PlatformConfig::get()->staffExcludedRoles;
+        $out      = [];
+
+        $roles = $db->table($this->config->table('user_roles') . ' ur')
+            ->select('ur.user_id, r.name')
+            ->join($this->config->table('roles') . ' r', 'r.id = ur.role_id')
+            ->where('ur.tenant_id', '')
+            ->get()->getResultArray();
+
+        foreach ($roles as $row) {
+            if (! in_array($row['name'], $platform, true) && ! in_array($row['name'], $excluded, true)) {
+                $out[(int) $row['user_id']]['roles'][] = (string) $row['name'];
+            }
+        }
+
+        $permissions = $db->table($this->config->table('user_permissions') . ' up')
+            ->select('up.user_id, p.name')
+            ->join($this->config->table('permissions') . ' p', 'p.id = up.permission_id')
+            ->where('up.tenant_id', '')
+            ->get()->getResultArray();
+
+        foreach ($permissions as $row) {
+            if (! $this->isPlatformPermission((string) $row['name'])) {
+                $out[(int) $row['user_id']]['permissions'][] = (string) $row['name'];
+            }
+        }
+
+        foreach ($out as $id => $found) {
+            $out[$id] = ['roles' => $found['roles'] ?? [], 'permissions' => $found['permissions'] ?? []];
+        }
+
+        ksort($out);
+
+        return $out;
+    }
+
+    /**
+     * Take away a person's misplaced platform-wide roles and permissions
+     * (see misplacedAccess()). Their roles inside workspaces stay.
+     *
+     * @return array{roles: list<string>, permissions: list<string>} what was taken away
+     */
+    public function removeMisplacedAccess(User $user): array
+    {
+        $found = $this->misplacedAccess()[(int) $user->id] ?? ['roles' => [], 'permissions' => []];
+
+        if ($found['roles'] === [] && $found['permissions'] === []) {
+            return $found;
+        }
+
+        $authz = service('authAuthorizer');
+        $keep  = array_values(array_diff($this->rolesAt((int) $user->id, ''), $found['roles']));
+
+        $authz->syncRoles($user, $keep, '');
+
+        foreach ($found['permissions'] as $permission) {
+            $authz->revokePermission($user, $permission, '');
+        }
+
+        service('authTokens')->revokeAllForUser((int) $user->id);
+
+        return $found;
     }
 
     public function find(int $id): ?User
@@ -104,12 +256,22 @@ class StaffService
      */
     public function assignedRoles(int $userId): array
     {
+        return $this->rolesAt($userId, $this->tenant());
+    }
+
+    /**
+     * Roles given to a person in one workspace ('' = platform-wide).
+     *
+     * @return list<string>
+     */
+    private function rolesAt(int $userId, string $tenant): array
+    {
         $db    = db_connect($this->config->DBGroup);
         $rows  = $db->table($this->config->table('user_roles') . ' ur')
             ->select('r.name')
             ->join($this->config->table('roles') . ' r', 'r.id = ur.role_id')
             ->where('ur.user_id', $userId)
-            ->where('ur.tenant_id', $this->tenant())
+            ->where('ur.tenant_id', $tenant)
             ->orderBy('r.name', 'asc')
             ->get()
             ->getResultArray();
@@ -212,12 +374,16 @@ class StaffService
     {
         $roles = $this->checkRoleChange([], $roles, $actor);
 
-        if ($this->inWorkspace()) {
+        if ($this->inWorkspace() || $this->atCentral()) {
             $existing = model(UserModel::class, false)->findByIdentifier(Auth::IDENTIFIER_EMAIL, $email);
 
             if ($existing instanceof User) {
-                if ($this->isVisible($existing)) {
+                if ($this->inWorkspace() && $this->isVisible($existing)) {
                     throw new RuntimeException('That person is already a member of this workspace.');
+                }
+
+                if ($this->atCentral() && $this->assignedRoles((int) $existing->id) !== []) {
+                    throw new RuntimeException('That person already has a platform role. Open their account to change it.');
                 }
 
                 service('authAuthorizer')->syncRoles($existing, $roles, $this->tenant());
@@ -473,6 +639,11 @@ class StaffService
     public function grantPermission(User $user, string $permission): void
     {
         $this->assertPermission($permission);
+
+        if ($this->atCentral() && ! $this->isPlatformPermission($permission)) {
+            throw new RuntimeException('That permission belongs inside a workspace: give it from the workspace\'s Staff screen. Given here, it would hold in every workspace.');
+        }
+
         service('authAuthorizer')->grantPermission($user, $permission, $this->tenant());
     }
 
@@ -516,9 +687,15 @@ class StaffService
         $options  = [];
 
         $central  = $this->inWorkspace() ? PlatformConfig::get()->centralOnlyRoles : [];
+        $platform = $this->atCentral() ? $this->platformRoles() : null;
 
         foreach (RoleCatalog::all() as $name => $role) {
             if (in_array($name, $excluded, true) || in_array($name, $central, true)) {
+                continue;
+            }
+
+            // The platform owner's side gives platform roles only.
+            if ($platform !== null && ! in_array($name, $platform, true)) {
                 continue;
             }
 
@@ -563,7 +740,21 @@ class StaffService
             throw new RuntimeException('The ' . implode(', ', $central) . ' role is given platform-wide, not in a workspace.');
         }
 
-        if ($requested === []) {
+        if ($this->atCentral()) {
+            $workspace = array_diff($requested, $current, $this->platformRoles());
+
+            if ($workspace !== []) {
+                $titles = array_map(static fn (string $r): string => RoleCatalog::all()[$r]['title'] ?? $r, $workspace);
+
+                throw new RuntimeException('The ' . implode(', ', $titles) . ' role is given inside a workspace: open the workspace and add the person from its Staff screen. Given here, it would hold in every workspace.');
+            }
+
+            // Taking every platform role away is allowed here: the person
+            // keeps the roles they have inside workspaces.
+            if ($requested === [] && $current === []) {
+                throw new RuntimeException('Give the person at least one role.');
+            }
+        } elseif ($requested === []) {
             throw new RuntimeException('Give the person at least one role.');
         }
 

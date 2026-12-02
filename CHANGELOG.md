@@ -6,6 +6,41 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-02
+
+The platform owner's side keeps to platform staff.
+
+### Fixed
+- Multi-tenant, no workspace selected: Staff gave every role, and a role
+  given there holds in every workspace, so a "doctor" added on the platform
+  side was a doctor in every workspace. There, only the super role and
+  `$centralOnlyRoles` are offered and accepted now, and extra permissions
+  only from the new `Config\Platform::$platformPermissions`. Taking a
+  workspace role away there still works.
+- The staff list (and every `DataTable`) failed with a table prefix
+  (`DBPrefix`): counting reset the connection's table aliases, and a query
+  run while the users query was being built did the same.
+
+### Added
+- Staff, no workspace selected: the platform's own staff by default, with a
+  **Whose staff** filter (platform staff, workspace staff, everyone, no
+  access anywhere, one workspace) and a Workspaces column. An account shows
+  its workspaces and its roles in each.
+- Workspace roles and permissions given platform-wide before this release
+  are marked "every workspace", listed on the Staff page, and taken away
+  with **Take away platform-wide access** on the account (roles inside
+  workspaces stay), or `php spark users:platform-access --remove`.
+  `deploy:check` warns while any are left.
+- An existing account (from a workspace) added on the platform side gets
+  the platform role, without a second account.
+- `StaffService::atCentral()`, `platformRoles()`, `isPlatformPermission()`,
+  `workspacesFor()`, `misplacedAccess()`, `removeMisplacedAccess()`.
+
+### Upgrading
+- List in `$platformPermissions` the permissions your own staff may be
+  given one by one (e.g. `['platform.*', 'tenants.manage']`); none of a
+  workspace's own permissions. Then run `php spark users:platform-access`.
+
 ## [0.1.4] - 2026-11-21
 
 Easier to use, the same look.

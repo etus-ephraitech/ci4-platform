@@ -520,3 +520,19 @@ JS object, route names, view sections), so most module code moves as is.
   visible `<label class="eos-mini-label">`, not only a placeholder.
 - Roles only the platform owner gives (support staff): list them in
   `$centralOnlyRoles`.
+
+## The platform owner's staff (0.1.5)
+
+With no workspace selected, Staff lists the platform's own people and
+gives only platform roles: the super role and `$centralOnlyRoles`. A role
+given there holds in every workspace, so a workspace's roles are given
+inside that workspace. Extra permissions given there come from
+`$platformPermissions` (wildcards allowed), e.g.
+
+```php
+public array $platformPermissions = ['platform.*', 'tenants.manage', 'audit.view'];
+```
+
+Workspace roles given platform-wide by older releases are flagged on the
+Staff page and in `deploy:check`; take them away on the account or with
+`php spark users:platform-access --remove`.

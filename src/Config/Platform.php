@@ -104,6 +104,19 @@ class Platform extends BaseConfig
     public array $centralOnlyRoles = [];
 
     /**
+     * Multi-tenant: permissions that may be given to one person directly
+     * with no workspace selected (platform-wide), with wildcards such as
+     * 'platform.*'. A permission given platform-wide holds in every
+     * workspace, so a workspace's own permissions (patients, settings,
+     * staff) never belong here. Outside a workspace only these, the super
+     * role and $centralOnlyRoles are given; everything else is given inside
+     * each workspace.
+     *
+     * @var list<string>
+     */
+    public array $platformPermissions = [];
+
+    /**
      * Board a person lands on when nothing else applies (see Dashboards).
      */
     public string $defaultBoard = 'home';
