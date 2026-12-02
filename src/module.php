@@ -39,7 +39,7 @@ return [
 
     'menu' => [
         ['label' => 'Dashboard', 'route' => 'core.dashboard', 'icon' => 'bi-grid-1x2', 'permission' => 'dashboard.view', 'group' => 'Overview', 'order' => 0],
-        ['label' => 'Workspaces', 'route' => 'core.tenants', 'icon' => 'bi-buildings', 'permission' => 'tenants.manage', 'group' => 'Administration', 'order' => 60],
+        ['label' => 'Workspaces', 'route' => 'core.tenants', 'icon' => 'bi-buildings', 'permission' => 'tenants.manage', 'group' => 'Administration', 'order' => 60, 'where' => 'central'],
         ['label' => 'Modules', 'route' => 'core.modules', 'icon' => 'bi-puzzle', 'permission' => 'modules.view', 'group' => 'Administration', 'order' => 70],
         ['label' => 'Settings', 'route' => 'core.settings', 'icon' => 'bi-sliders', 'permission' => 'settings.manage', 'group' => 'Administration', 'order' => 80],
         ['label' => 'Audit log', 'route' => 'core.audit', 'icon' => 'bi-journal-text', 'permission' => 'audit.view', 'group' => 'Administration', 'order' => 90],

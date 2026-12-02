@@ -17,8 +17,8 @@ namespace Ephraitech\Platform\Module;
  *   central      multi-tenant: also available with no tenant selected (platform admin)
  *   permissions  permission => description           synced by auth:sync
  *   matrix       role => list of permissions         grants added to those roles
- *   menu         sidebar entries                     label, route, icon, permission, group, order
- *   quick        "New" menu entries                  label, route, icon, permission
+ *   menu         sidebar entries                     label, route, icon, permission, group, order, where
+ *   quick        "New" menu entries                  label, route, icon, permission, where
  *   settings     group => title, description, scope ('tenant'|'global'), permission, fields
  *   sequences    key => prefix, padding, reset       document numbers
  *   boards       key => title, icon, permission, roles, order   dashboards this module adds
@@ -115,10 +115,10 @@ final class Manifest
         $m['permissions'] = self::permissions($m['permissions'], $name);
         $m['matrix']      = self::matrix($m['matrix'], $name);
         $m['menu']        = self::entries($m['menu'], $name, 'menu', ['label', 'route'], [
-            'icon' => 'bi-circle', 'permission' => null, 'group' => 'General', 'order' => 100,
+            'icon' => 'bi-circle', 'permission' => null, 'group' => 'General', 'order' => 100, 'where' => 'any',
         ]);
         $m['quick'] = self::entries($m['quick'], $name, 'quick', ['label', 'route'], [
-            'icon' => 'bi-plus-lg', 'permission' => null,
+            'icon' => 'bi-plus-lg', 'permission' => null, 'where' => 'any',
         ]);
         $m['settings']  = self::settings($m['settings'], $name);
         $m['sequences'] = self::sequences($m['sequences'], $name);
@@ -216,7 +216,14 @@ final class Manifest
                 }
             }
 
-            $entry           = array_merge($defaults, $entry);
+            $entry = array_merge($defaults, $entry);
+
+            // Where an entry shows in a multi-tenant install: anywhere, only
+            // inside a workspace, or only with none selected (central).
+            if (array_key_exists('where', $defaults) && ! in_array($entry['where'], ['any', 'workspace', 'central'], true)) {
+                throw new ModuleException("Module {$module}: {$key}[{$i}] 'where' must be any, workspace or central.");
+            }
+
             $entry['module'] = $module;
             $out[]           = $entry;
         }
