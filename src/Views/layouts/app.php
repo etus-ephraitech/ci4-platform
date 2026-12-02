@@ -95,7 +95,7 @@ $workspace     = $tenancy->current();
 
             <div class="dropdown">
                 <button class="eos-user" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu for <?= esc($name, 'attr') ?>">
-                    <span class="eos-avatar" aria-hidden="true"><?= esc(initials($name)) ?></span>
+                    <?= avatar($user, '', $name) ?>
                     <span class="eos-user-text d-none d-md-flex">
                         <strong><?= esc($name) ?></strong>
                         <?php if ($user?->job_title): ?><small><?= esc($user->job_title) ?></small><?php endif ?>
@@ -105,6 +105,9 @@ $workspace     = $tenancy->current();
                 <ul class="dropdown-menu dropdown-menu-end">
                     <li><span class="dropdown-item-text small text-body-secondary"><?= esc($user?->getEmail() ?? '') ?></span></li>
                     <li><hr class="dropdown-divider"></li>
+                    <?php if (($photoPage = route_to('users.photo.mine')) !== false): ?>
+                        <li><a class="dropdown-item" href="<?= esc(site_url(ltrim((string) $photoPage, '/')), 'attr') ?>"><i class="bi bi-person-bounding-box me-2"></i>Your photo</a></li>
+                    <?php endif ?>
                     <li><a class="dropdown-item" href="<?= url_to('auth.password') ?>"><i class="bi bi-key me-2"></i>Change password</a></li>
                     <?php if ($tenancy->isMulti()): ?>
                         <li><a class="dropdown-item" href="<?= url_to('core.workspaces') ?>"><i class="bi bi-buildings me-2"></i>Switch workspace</a></li>

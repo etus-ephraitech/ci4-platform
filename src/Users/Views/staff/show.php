@@ -77,7 +77,7 @@ $directSet    = array_flip($direct);
     <div class="col-12 col-xl-4 d-flex flex-column gap-4">
         <section class="eos-panel" aria-labelledby="who">
             <div class="d-flex align-items-center gap-3 mb-3">
-                <span class="eos-avatar eos-avatar-lg" aria-hidden="true"><?= esc(initials($name)) ?></span>
+                <?= avatar($user, 'xl', $name) ?>
                 <div>
                     <h2 class="h5 mb-0" id="who"><?= esc($name) ?></h2>
                     <?php if ($user->job_title): ?><p class="eos-muted mb-0"><?= esc($user->job_title) ?></p><?php endif ?>
@@ -92,6 +92,25 @@ $directSet    = array_flip($direct);
                 <dt>Account since</dt><dd><?= esc(date('j M Y', strtotime((string) $user->created_at))) ?></dd>
                 <dt>App sessions</dt><dd><?= $apiTokens ?> open</dd>
             </dl>
+            <?php if (can('users.update') && $canManageAccount && ! $isSelf): ?>
+                <details class="mt-3">
+                    <summary class="small"><?= ! empty($user->photo) ? 'Change or remove the photo' : 'Add a photo' ?></summary>
+                    <form class="mt-2" method="post" action="<?= url_to('users.staff.photo', $user->id) ?>" enctype="multipart/form-data">
+                        <?= csrf_field() ?>
+                        <label class="form-label small" for="staff-photo">Photo (JPEG, PNG or WebP, up to 5 MB)</label>
+                        <input class="form-control form-control-sm" id="staff-photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required>
+                        <button class="btn btn-sm btn-outline-primary mt-2" type="submit"><i class="bi bi-upload me-1"></i>Save photo</button>
+                    </form>
+                    <?php if (! empty($user->photo)): ?>
+                        <form class="mt-2" method="post" action="<?= url_to('users.staff.photo.remove', $user->id) ?>">
+                            <?= csrf_field() ?>
+                            <button class="btn btn-link btn-sm text-danger p-0" type="submit">Remove photo</button>
+                        </form>
+                    <?php endif ?>
+                </details>
+            <?php elseif ($isSelf): ?>
+                <p class="small mt-3 mb-0"><a href="<?= url_to('users.photo.mine') ?>">Change your photo</a></p>
+            <?php endif ?>
         </section>
 
         <?php if ($atCentral): ?>

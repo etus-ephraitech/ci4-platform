@@ -115,7 +115,7 @@ class StaffController extends BaseModuleController
         $ur      = $db->prefixTable($ur);
         $roles   = $db->prefixTable($roles);
         $builder = $db->table($users . ' u')
-            ->select("u.id, u.first_name, u.last_name, u.job_title, u.status, u.last_login_at,
+            ->select("u.id, u.first_name, u.last_name, u.job_title, u.photo, u.status, u.last_login_at,
                 (SELECT i.identifier FROM {$ids} i WHERE i.user_id = u.id AND i.type = 'email' LIMIT 1) AS email,
                 (SELECT i.identifier FROM {$ids} i WHERE i.user_id = u.id AND i.type = 'phone' LIMIT 1) AS phone", false)
             ->where('u.deleted_at', null);
@@ -154,7 +154,7 @@ class StaffController extends BaseModuleController
                 $this->rowPlaces = $central ? $this->staff->workspacesFor($ids) : [];
             })
             ->format(fn (array $u): array => array_merge([
-                '<div class="d-flex align-items-center gap-2"><span class="eos-avatar eos-avatar-sm" aria-hidden="true">' . esc(initials($this->nameOf($u))) . '</span>'
+                '<div class="d-flex align-items-center gap-2">' . avatar($u + ['photo' => null], 'sm', $this->nameOf($u))
                     . '<div><a href="' . url_to('users.staff.show', $u['id']) . '" class="fw-semibold">' . esc($this->nameOf($u)) . '</a>'
                     . ($u['job_title'] ? '<small class="d-block eos-muted">' . esc($u['job_title']) . '</small>' : '') . '</div></div>',
                 esc((string) $u['email']) . ($u['phone'] ? '<small class="d-block eos-muted">' . esc($u['phone']) . '</small>' : ''),
@@ -422,6 +422,40 @@ class StaffController extends BaseModuleController
         audit('Users', 'user.permission', ($action === 'revoke' ? 'Removed extra permission ' : 'Granted extra permission ') . $permission . ($action === 'revoke' ? ' from ' : ' to ') . $this->nameOf($user), 'user', $id);
 
         return redirect()->to(url_to('users.staff.show', $id) . '#access')->with('message', $action === 'revoke' ? 'Extra permission removed.' : 'Extra permission granted.');
+    }
+
+    public function photo(int $id): RedirectResponse
+    {
+        $user = $this->userOr404($id);
+
+        if (! $this->staff->canManageAccount($user)) {
+            return redirect()->route('users.staff.show', [$id])->with('error', 'This person also works in other workspaces: they change their photo themselves, from their account menu.');
+        }
+
+        try {
+            (new \Ephraitech\Platform\Users\Libraries\Photos())->store($id, $this->request->getFile('photo'));
+        } catch (RuntimeException $e) {
+            return redirect()->route('users.staff.show', [$id])->with('error', $e->getMessage());
+        }
+
+        audit('Users', 'user.photo', 'Changed the photo of ' . $this->nameOf($user), 'user', $id);
+
+        return redirect()->route('users.staff.show', [$id])->with('message', 'Photo saved.');
+    }
+
+    public function removePhoto(int $id): RedirectResponse
+    {
+        $user = $this->userOr404($id);
+
+        if (! $this->staff->canManageAccount($user)) {
+            return redirect()->route('users.staff.show', [$id])->with('error', 'This person also works in other workspaces: they change their photo themselves, from their account menu.');
+        }
+
+        if ((new \Ephraitech\Platform\Users\Libraries\Photos())->remove($id)) {
+            audit('Users', 'user.photo', 'Removed the photo of ' . $this->nameOf($user), 'user', $id);
+        }
+
+        return redirect()->route('users.staff.show', [$id])->with('message', 'Photo removed.');
     }
 
     /**
