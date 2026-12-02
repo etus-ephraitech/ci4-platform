@@ -90,6 +90,7 @@ class StaffController extends BaseModuleController
             'atCentral'   => $this->staff->atCentral(),
             'workspaces'  => $this->staff->atCentral() ? $this->workspaceNames() : [],
             'misplaced'   => $this->staff->atCentral() ? count($this->staff->misplacedAccess()) : 0,
+            'seats'       => $this->staff->inWorkspace() && ($limit = $this->staff->staffLimit()) !== null ? ['used' => $this->staff->memberCount(), 'limit' => $limit] : null,
         ], [['Staff']]);
     }
 

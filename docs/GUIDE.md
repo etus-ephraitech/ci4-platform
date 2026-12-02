@@ -231,6 +231,32 @@ foreach (model(TenantModel::class)->where('status', 'active')->findAll() as $ten
 
 Helpers: `tenant()` (the row), `tenant('name')`, `tenant_key()` (slug or `''`).
 
+**Plans** (`Config\Platform::$plans`): each gives its modules, and may cap
+what a tenant uses and be retired:
+
+```php
+'standard' => [
+    'title'   => 'Standard',
+    'modules' => ['Patients', 'Billing', 'Pharmacy'],
+    'limits'  => ['staff' => 10, 'patients' => 5000, 'sms' => null], // null: no limit
+],
+'legacy' => ['title' => 'Legacy', 'modules' => ['*'], 'retired' => true],
+```
+
+- `plan_limit('patients')` reads a cap of the current tenant's plan (or
+  `plan_limit('sms', 'acme')`); null means no limit, and always in a single
+  install. Apps enforce the caps they define.
+- The platform enforces `staff`: adding someone to a workspace whose plan's
+  cap is reached is refused, and Staff shows "N of M staff accounts".
+  `StaffService::memberCount()` counts people with a role there.
+- A **retired** plan keeps working for the tenants on it, and is offered
+  only to them in the workspace form. `deploy:check` warns when the default
+  plan is retired.
+- An app may keep its plans elsewhere (a table it edits on screen) and fill
+  `$plans` in its `Config\Platform` constructor: everything reads it through
+  `PlatformConfig::get()`. After changing a plan's modules, clear the module
+  gate's cache with `service('moduleGate')->flush()`.
+
 Events: `platform.tenant.created`, `platform.tenant.updated`,
 `platform.tenant.entered`, `platform.module.changed` — subscribe in a
 module's `Config/Events.php`, e.g. to seed a new workspace or notify billing.

@@ -172,7 +172,18 @@ class Platform extends BaseConfig
      * Plans: which modules a tenant on each plan gets. '*' means every
      * installed module. Always-on modules (Core, Users) are included anyway.
      *
-     * @var array<string, array{title: string, modules: list<string>, description?: string}>
+     *   limits   optional caps, e.g. ['staff' => 10]: null or absent means
+     *            no limit. The platform enforces 'staff' (people with a role
+     *            in the tenant); an application reads the others it defines
+     *            with plan_limit('patients').
+     *   retired  true: kept for the tenants already on it, no longer offered
+     *            for new tenants or moves.
+     *
+     * An application may fill this from its own store (in its
+     * Config\Platform constructor); everything reads it through
+     * PlatformConfig::get().
+     *
+     * @var array<string, array{title: string, modules: list<string>, description?: string, limits?: array<string, int|null>, retired?: bool}>
      */
     public array $plans = [
         'standard' => ['title' => 'Standard', 'modules' => ['*'], 'description' => 'Every installed module.'],

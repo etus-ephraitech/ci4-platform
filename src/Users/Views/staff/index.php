@@ -6,6 +6,7 @@
  * @var bool                  $atCentral  multi-tenant, no workspace selected
  * @var array<string, string> $workspaces slug => name (central)
  * @var int                   $misplaced  accounts with workspace roles given platform-wide (central)
+ * @var array{used: int, limit: int}|null $seats in a workspace whose plan caps staff
  */
 ?>
 <?= $this->extend('Ephraitech\Platform\Views\layouts\app') ?>
@@ -17,6 +18,9 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
+<?php if (($seats ?? null) !== null): ?>
+    <p class="<?= $seats['used'] >= $seats['limit'] ? 'alert alert-warning' : 'eos-muted' ?>" role="note"><?= (int) $seats['used'] ?> of <?= (int) $seats['limit'] ?> staff accounts on this plan<?= $seats['used'] >= $seats['limit'] ? ': all are in use. Remove someone who has left, or ask for a bigger plan, to add another.' : '.' ?></p>
+<?php endif ?>
 <?php if ($atCentral): ?>
     <p class="eos-muted">Your own staff: people with a platform role. Each workspace adds and manages its own staff from inside the workspace; choose <strong>Workspace staff</strong> or a workspace below to see them.</p>
     <?php if ($misplaced > 0): ?>

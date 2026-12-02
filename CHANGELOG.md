@@ -6,6 +6,16 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-02
+
+### Added
+- Plan `limits` (`Config\Platform::$plans[...]['limits']`) and
+  `plan_limit()` to read them; the `staff` cap is enforced when people are
+  added to a workspace, and shown on Staff.
+- `StaffService::memberCount()` and `staffLimit()`.
+- Plan `retired`: kept for its tenants, offered only to them in the
+  workspace form; `deploy:check` warns about a retired default plan.
+
 ## [0.1.7] - 2026-12-02
 
 ### Added
