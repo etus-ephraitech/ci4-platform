@@ -15,11 +15,28 @@ use Ephraitech\Platform\Forms\TenantForm;
 use Ephraitech\Platform\Models\ModuleStateModel;
 use Ephraitech\Platform\Models\TenantModel;
 use RuntimeException;
+use Throwable;
 
 /**
  * Multi-tenant, central only: the platform owner's workspace
  * administration. Create workspaces, change their plan and status, and
  * switch single modules on or off for one workspace (add-ons, trials).
+ *
+ * Modules take part in creating a workspace through two extension points
+ * ('call' contributions, "Class::method"):
+ *
+ *   platform.tenant.form     method(Ephraitech\Forms\Form $form): void
+ *                            add fields (in a fieldset) to the New workspace form
+ *   platform.tenant.created  method(array $tenant, array $data): ?string
+ *                            runs inside the new workspace with everything the
+ *                            form validated; may return a sentence for the
+ *                            message shown after creating
+ *
+ * Both are called for every installed module that contributes (the module
+ * is usually off at central), when the person has the contribution's
+ * permission. In 'created', check module_enabled() for what the new
+ * workspace's plan includes. A contribution that throws is logged and
+ * reported; the workspace is kept.
  */
 class TenantsController extends BaseModuleController
 {
@@ -90,6 +107,19 @@ class TenantsController extends BaseModuleController
                 $message .= ' ' . $this->attachOwner($tenant, $email, trim((string) ($data['owner_name'] ?? '')));
             } catch (RuntimeException|AuthException|RegistrationException $e) {
                 $message .= ' The owner could not be added: ' . $e->getMessage() . ' Add them from inside the workspace.';
+            }
+        }
+
+        foreach ($this->contributions('platform.tenant.created') as [$object, $method, $call]) {
+            try {
+                $said = $tenancy->runAs($tenant, static fn (): mixed => $object->{$method}($tenant, $data));
+
+                if (is_string($said) && trim($said) !== '') {
+                    $message .= ' ' . trim($said);
+                }
+            } catch (Throwable $e) {
+                log_message('error', 'Extension {call} on platform.tenant.created failed: {message}', ['call' => $call, 'message' => $e->getMessage()]);
+                $message .= ' Not finished: ' . $e->getMessage();
             }
         }
 
@@ -247,7 +277,48 @@ class TenantsController extends BaseModuleController
             }
         }
 
-        return new TenantForm($options, $isNew, $config->baseDomain);
+        $extras = [];
+
+        if ($isNew) {
+            foreach ($this->contributions('platform.tenant.form') as [$object, $method]) {
+                $extras[] = static function ($form) use ($object, $method): void {
+                    $object->{$method}($form);
+                };
+            }
+        }
+
+        return new TenantForm($options, $isNew, $config->baseDomain, $extras);
+    }
+
+    /**
+     * Contributions to a workspace-creation point from installed modules,
+     * whatever their state at central, that the person may use.
+     *
+     * @return list<array{0: object, 1: string, 2: string}> object, method, "Class::method"
+     */
+    private function contributions(string $point): array
+    {
+        helper('platform');
+
+        $out = [];
+
+        foreach (service('moduleRegistry')->extensions($point) as $item) {
+            if ($item['call'] === null || ! allowed($item['permission'])) {
+                continue;
+            }
+
+            [$class, $method] = array_pad(explode('::', $item['call'], 2), 2, '__invoke');
+
+            if (! class_exists($class) || ! method_exists($class, $method)) {
+                log_message('error', 'Extension {call} on {point}: no such method.', ['call' => $item['call'], 'point' => $point]);
+
+                continue;
+            }
+
+            $out[] = [new $class(), $method, $item['call']];
+        }
+
+        return $out;
     }
 
     private function formPage(TenantForm $form, ?array $tenant, ?string $error = null): string

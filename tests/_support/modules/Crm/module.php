@@ -18,5 +18,7 @@ return [
         'crm.client.api'      => [['call' => 'Modules\Crm\Models\ClientModel::countFor', 'key' => 'count']],
         'layout.banners'      => [['cell' => 'Modules\Crm\Cells\Banner::app']],
         'layout.auth.banners' => [['cell' => 'Modules\Crm\Cells\Banner::auth']],
+        'platform.tenant.form'    => [['call' => 'Modules\Crm\Libraries\NewWorkspace::fields']],
+        'platform.tenant.created' => [['call' => 'Modules\Crm\Libraries\NewWorkspace::created']],
     ],
 ];
