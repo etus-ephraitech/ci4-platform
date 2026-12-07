@@ -31,6 +31,9 @@ use Throwable;
  *                            runs inside the new workspace with everything the
  *                            form validated; may return a sentence for the
  *                            message shown after creating
+ *   platform.tenant.created.central
+ *                            the same, then, with no workspace selected: for
+ *                            the platform's own records (billing, say)
  *
  * Both are called for every installed module that contributes (the module
  * is usually off at central), when the person has the contribution's
@@ -110,16 +113,19 @@ class TenantsController extends BaseModuleController
             }
         }
 
-        foreach ($this->contributions('platform.tenant.created') as [$object, $method, $call]) {
-            try {
-                $said = $tenancy->runAs($tenant, static fn (): mixed => $object->{$method}($tenant, $data));
+        foreach (['platform.tenant.created' => true, 'platform.tenant.created.central' => false] as $point => $inside) {
+            foreach ($this->contributions($point) as [$object, $method, $call]) {
+                try {
+                    $run  = static fn (): mixed => $object->{$method}($tenant, $data);
+                    $said = $inside ? $tenancy->runAs($tenant, $run) : $run();
 
-                if (is_string($said) && trim($said) !== '') {
-                    $message .= ' ' . trim($said);
+                    if (is_string($said) && trim($said) !== '') {
+                        $message .= ' ' . trim($said);
+                    }
+                } catch (Throwable $e) {
+                    log_message('error', 'Extension {call} on {point} failed: {message}', ['call' => $call, 'point' => $point, 'message' => $e->getMessage()]);
+                    $message .= ' Not finished: ' . $e->getMessage();
                 }
-            } catch (Throwable $e) {
-                log_message('error', 'Extension {call} on platform.tenant.created failed: {message}', ['call' => $call, 'message' => $e->getMessage()]);
-                $message .= ' Not finished: ' . $e->getMessage();
             }
         }
 

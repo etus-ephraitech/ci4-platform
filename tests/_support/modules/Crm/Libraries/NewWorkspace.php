@@ -33,4 +33,17 @@ final class NewWorkspace
 
         return 'Clients greet with ' . $data['crm_greeting'] . '.';
     }
+
+    /**
+     * With no workspace selected: the platform's own record of it.
+     *
+     * @param array<string, mixed> $tenant
+     * @param array<string, mixed> $data
+     */
+    public function central(array $tenant, array $data): ?string
+    {
+        service('platformSettings')->save('branding', ['footer' => 'Central knows ' . $tenant['slug']]);
+
+        return service('tenancy')->has() ? 'Wrongly inside.' : 'Noted centrally.';
+    }
 }

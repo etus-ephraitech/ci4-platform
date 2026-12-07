@@ -13,8 +13,9 @@ follows [Semantic Versioning](https://semver.org/).
   `platform.tenant.form`, a `'call'` given the form) and act on them inside
   the new workspace (`platform.tenant.created`, given the workspace and the
   validated data; may return a sentence for the message). A contribution
-  that throws is logged and reported; the workspace is kept. See the
-  guide, "Tenants".
+  that throws is logged and reported; the workspace is kept. Then
+  `platform.tenant.created.central` runs the same way with no workspace
+  selected, for the platform's own records. See the guide, "Tenants".
 
 ## [0.1.9] - 2026-12-02
 

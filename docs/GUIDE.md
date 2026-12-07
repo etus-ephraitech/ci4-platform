@@ -289,6 +289,10 @@ public function created(array $tenant, array $data): ?string   // runs inside th
 }
 ```
 
+For the platform's own records about the new workspace (billing, say),
+contribute to `platform.tenant.created.central` too: the same signature,
+called after `created`, with no workspace selected.
+
 The fields show only when creating, after the workspace's own fields and
 before the owner, and their rules are checked with the rest. Both points
 are called for every installed module that contributes, even though the

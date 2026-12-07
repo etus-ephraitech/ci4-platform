@@ -48,7 +48,8 @@ final class WorkspaceFieldsTest extends PlatformTestCase
         $r->assertRedirectTo(site_url('tenants/acme'));
         $this->assertStringContainsString('Clients greet with Karibu.', (string) session('message'));
         $this->assertSame('Karibu', service('tenancy')->runAs('acme', static fn (): mixed => service('platformSettings')->get('crm.greeting')));
-        $this->assertSame('Hello', service('platformSettings')->get('crm.greeting'), 'central keeps its own');
+        $this->assertStringContainsString('Noted centrally.', (string) session('message'));
+        $this->assertSame('Central knows acme', service('platformSettings')->get('branding.footer'), 'the central step runs with no workspace selected');
     }
 
     public function testTheModulesRulesApply(): void
